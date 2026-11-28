@@ -6,18 +6,13 @@ An Express API for authentication, flights, bookings, staff tools and scheduled 
 
 - **Sprint 1:** register/login, flight search, seat selection, booking and (simulated) payment, manage bookings, automatic deletion of old bookings.
 - **Sprint 2:** role permissions, accessibility notes, price breakdown, staff add/update flights, passenger list, accessibility overview.
+- **Sprint 2 feedback fixes:** CSV download of the passenger list, a declined-card test path, and an auto-delete than can be run and seen on demand (`npm run job:auto-delete:dry`).
 - **Sprint 3:** cancellation policy and refunds, popular routes report, passenger check-in, unaccompanied-minor alerts.
-- **Sprint 2 feedback fixes:** CSV download of the passenger list, a declined-card test path, and an auto-delete you can run and see on demand (`npm run job:auto-delete:dry`).
 
 ## Setup
 
-1. **Run the migration once.** Open Supabase, go to the SQL editor, paste the contents of `db/migration-sprint3.sql` and run it. It is safe to run again, only adds things, and it:
-   - adds the `payments` card-detail columns the booking code writes (they were missing from `SqlScripts.txt`),
-   - makes sure the Sprint 3 tables/columns exist (`cancellation_policies`, check-in, `cancelled_at`, `refund_amount`),
-   - adds `users.date_of_birth` and `bookings.accompanied_by_booking_id` (needed for the minor alerts),
-   - inserts a starting cancellation policy **only if the table is empty** (placeholder values: confirm them with the Product Owner).
-2. Create a `.env` file in this folder (copy `.env.example`) and fill in `JWT_SECRET` and `SUPABASE_DB_URL`. Never commit `.env`. If the password has special characters, URL-encode them.
-3. Install and start:
+1. Create a `.env` file in this folder (copy `.env.example`) and fill in `JWT_SECRET` and `SUPABASE_DB_URL`. Never commit `.env`. If the password has special characters, URL-encode them.
+2. Install and start:
 
    ```bash
    cd sprint3-backend
@@ -25,9 +20,9 @@ An Express API for authentication, flights, bookings, staff tools and scheduled 
    npm run dev
    ```
 
-4. Check `http://localhost:3000/health` returns `{"status":"ok"}`.
-5. Optional test flights and seats: paste `seed.sql` into the Supabase SQL editor.
-6. To make a staff account, register normally, then run in the SQL editor:
+3. Check `http://localhost:3000/health` returns `{"status":"ok"}`.
+4. Optional test flights and seats: paste `seed.sql` into the Supabase SQL editor.
+5. To make a staff account, register normally, then run in the SQL editor:
    `UPDATE users SET role = 'Staff' WHERE LOWER(email) = 'you@example.com';`
 
 ## Scripts

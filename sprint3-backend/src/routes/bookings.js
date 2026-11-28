@@ -1,7 +1,7 @@
 const express = require('express');
 const { pool, withTransaction } = require('../db');
 const { authenticate } = require('../middleware/auth');
-const { can } = require('../middleware/permissions');
+const { can, requirePermission } = require('../middleware/permissions');
 const {
   HttpError,
   asyncHandler,
@@ -180,6 +180,7 @@ router.get(
 // 2. Mark the simulated payment Paid and save a demo receipt.
 router.post(
   '/',
+  requirePermission('bookings:create'),
   asyncHandler(async (req, res) => {
     const flightId = parseId(req.body?.flightId, 'flightId');
     const seatId = req.body?.seatId == null ? null : parseId(req.body.seatId, 'seatId');

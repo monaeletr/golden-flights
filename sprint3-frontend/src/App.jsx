@@ -161,12 +161,12 @@ function App() {
         return data.user.role;
       } catch (error) { return error.message; }
     },
-    register: async ({ name, email, password }) => {
+    register: async ({ name, email, password, dateOfBirth }) => {
       const parts = name.trim().split(/\s+/);
       const firstName = parts.shift() || "";
       const lastName = parts.join(" ") || firstName;
       try {
-        const data = await apiRequest("/auth/register", { method: "POST", body: { firstName, lastName, email, password } });
+        const data = await apiRequest("/auth/register", { method: "POST", body: { firstName, lastName, email, password, dateOfBirth } });
         localStorage.setItem("gf_token", data.token);
         setToken(data.token);
         setUser({ ...data.user, name: [data.user.firstName, data.user.lastName].filter(Boolean).join(" ") });
@@ -208,11 +208,25 @@ function App() {
       await refreshBookings();
       return mapApiBooking(data.booking);
     },
-    create: async ({ flightId, seatId, accessibilityNotes, paymentDetails }) => {
+    create: async ({
+      flightId,
+      seatId,
+      accessibilityNotes,
+      accompanyBookingReference,
+      paymentDetails
+    }) => {
       const data = await apiRequest("/bookings", {
-        method: "POST", token,
-        body: { flightId, seatId, accessibilityNotes, paymentDetails },
+        method: "POST",
+        token,
+        body: {
+          flightId,
+          seatId,
+          accessibilityNotes,
+          accompanyBookingReference,
+          paymentDetails
+        },
       });
+
       await refreshBookings();
       return mapApiBooking(data.booking);
     },
@@ -233,24 +247,26 @@ function Shell() {
     <header className="navbar">
       <Link className="brand" to="/">✦ GoldenFlights</Link>
       <nav>
-        <NavLink to="/">Explore</NavLink>
-        {auth.user && (staff ? <><NavLink to="/staff" end>Staff dashboard</NavLink><NavLink to="/staff/passengers">Passenger list</NavLink></> : <NavLink to="/my-bookings">My bookings</NavLink>)}
+        {!staff && <NavLink to="/">Explore</NavLink>}
+        {auth.user && (staff ? <><NavLink to="/staff" end>Staff dashboard</NavLink><NavLink to="/staff/passengers">Passenger list</NavLink><NavLink to="/staff/flights">Manage flights</NavLink><NavLink to="/staff/routes">Popular routes</NavLink></> : <NavLink to="/my-bookings">My bookings</NavLink>)}
         {auth.user ? <><span className="greeting">{staff ? "Staff view · " : "Hi, "}{auth.user.name.split(" ")[0]}</span><button className="btn small outline" onClick={() => { auth.logout(); nav("/"); }}>Log out</button></> : <><NavLink to="/login">Login</NavLink><Link className="btn small" to="/register">Create account</Link></>}
       </nav>
     </header>
     <Routes>
-      <Route path="/" element={<Home />} />
+      <Route path="/" element={staff ? <Navigate to="/staff" replace /> : <Home />} />
       <Route path="/login" element={<AuthPage mode="login" />} />
       <Route path="/register" element={<AuthPage mode="register" />} />
-      <Route path="/search" element={<Guard><Search /></Guard>} />
-      <Route path="/results" element={<Guard><Results /></Guard>} />
-      <Route path="/seats" element={<Guard><Seats /></Guard>} />
-      <Route path="/passenger" element={<Guard><Passenger /></Guard>} />
-      <Route path="/review" element={<Guard><Review /></Guard>} />
-      <Route path="/confirmed" element={<Guard><Confirmed /></Guard>} />
+      <Route path="/search" element={<Guard><PassengerGuard><Search /></PassengerGuard></Guard>} />
+      <Route path="/results" element={<Guard><PassengerGuard><Results /></PassengerGuard></Guard>} />
+      <Route path="/seats" element={<Guard><PassengerGuard><Seats /></PassengerGuard></Guard>} />
+      <Route path="/passenger" element={<Guard><PassengerGuard><Passenger /></PassengerGuard></Guard>} />
+      <Route path="/review" element={<Guard><PassengerGuard><Review /></PassengerGuard></Guard>} />
+      <Route path="/confirmed" element={<Guard><PassengerGuard><Confirmed /></PassengerGuard></Guard>} />
       <Route path="/my-bookings" element={<Guard><PassengerGuard><MyBookings /></PassengerGuard></Guard>} />
       <Route path="/staff" element={<Guard><StaffGuard><StaffDashboard /></StaffGuard></Guard>} />
       <Route path="/staff/passengers" element={<Guard><StaffGuard><PassengerList /></StaffGuard></Guard>} />
+      <Route path="/staff/flights" element={<Guard><StaffGuard><ManageFlights /></StaffGuard></Guard>} />
+      <Route path="/staff/routes" element={<Guard><StaffGuard><PopularRoutes /></StaffGuard></Guard>} />
       <Route path="*" element={<Empty title="Page not found"><Link className="btn" to="/">Go home</Link></Empty>} />
     </Routes>
     <footer>© {new Date().getFullYear()} GoldenFlights · Airline reservation portal</footer>
@@ -270,7 +286,7 @@ function Home() {
 
 function AuthPage({ mode }) {
   const { auth } = useApp(); const nav = useNavigate(); const loc = useLocation(); const reg = mode === "register";
-  const [form, setForm] = useState({ name: "", email: "", password: "" });
+  const [form, setForm] = useState({name: "", email: "", password: "", dateOfBirth: ""});
   const [error, setError] = useState(""); const [submitting, setSubmitting] = useState(false);
   async function submit(event) {
     event.preventDefault(); setError("");
@@ -279,7 +295,7 @@ function AuthPage({ mode }) {
     if (result !== "Passenger" && result !== "Staff") setError(result);
     else nav(reg ? "/search" : (loc.state?.from || (result === "Staff" ? "/staff" : "/search")), { replace: true });
   }
-  return <main className="auth-page"><section className="auth-card"><span className="eyebrow">✦ GOLDENFLIGHTS</span><h1>{reg ? "Create your account" : "Welcome back"}</h1><p className="muted">{reg ? "A world of possibilities starts here" : "Sign in with your GoldenFlights account"}</p><form className="form" onSubmit={submit}>{reg && <Field label="Full name" value={form.name} set={(v) => setForm({ ...form, name: v })} />}<Field label="Email address" type="email" value={form.email} set={(v) => setForm({ ...form, email: v })} /><Field label="Password" type="password" value={form.password} set={(v) => setForm({ ...form, password: v })} />{error && <p className="error">{error}</p>}<button className="btn full" disabled={submitting}>{submitting ? "Please wait…" : reg ? "Create account" : "Log in"}</button><p className="note">Staff members use their existing staff account. Your dashboard is selected automatically based on your account role.</p><p className="form-foot">{reg ? "Already registered?" : "New to GoldenFlights?"} <Link to={reg ? "/login" : "/register"}>{reg ? "Log in" : "Create an account"}</Link></p></form></section></main>;
+  return <main className="auth-page"><section className="auth-card"><span className="eyebrow">✦ GOLDENFLIGHTS</span><h1>{reg ? "Create your account" : "Welcome back"}</h1><p className="muted">{reg ? "A world of possibilities starts here" : "Sign in with your GoldenFlights account"}</p><form className="form" onSubmit={submit}>{reg && <Field label="Full name" value={form.name} set={(v) => setForm({ ...form, name: v })} />}{reg && (<Field label="Date of birth" type="date" value={form.dateOfBirth} set={(v) => setForm({ ...form, dateOfBirth: v })} max={new Date().toISOString().slice(0, 10)} min="1900-01-01"/>)}<Field label="Email address" type="email" value={form.email} set={(v) => setForm({ ...form, email: v })} /><Field label="Password" type="password" value={form.password} set={(v) => setForm({ ...form, password: v })} />{error && <p className="error">{error}</p>}<button className="btn full" disabled={submitting}>{submitting ? "Please wait…" : reg ? "Create account" : "Log in"}</button><p className="note">Staff members use their existing staff account. Your dashboard is selected automatically based on your account role.</p><p className="form-foot">{reg ? "Already registered?" : "New to GoldenFlights?"} <Link to={reg ? "/login" : "/register"}>{reg ? "Log in" : "Create an account"}</Link></p></form></section></main>;
 }
 
 function Field({ label, type = "text", value, set, ...props }) {
@@ -345,10 +361,11 @@ function Seats() {
 
 function Passenger() {
   const { auth, booking } = useApp(); const nav = useNavigate(); const draft = booking.draft;
+  const [accompanyRef, setAccompanyRef] = useState(draft?.passenger?.accompanyBookingReference || "");
   const [notes, setNotes] = useState(draft?.passenger?.accessibilityNotes || "");
   if (!draft?.flight || !draft.seats?.length) return <Empty title="Complete your flight and seat selection first"><Link className="btn" to="/search">Start again</Link></Empty>;
-  function submit(event) { event.preventDefault(); booking.setDraft({ ...draft, passenger: { accessibilityNotes: notes } }); nav("/review"); }
-  return <main className="page narrow"><Progress step={2} /><Heading eyebrow="ALMOST THERE" title="Passenger details" text="Confirm the passenger account used for this booking." /><form className="panel form" onSubmit={submit}><div className="account-summary"><b>{auth.user.name}</b><span>{auth.user.email}</span></div><label className="field"><span>Accessibility notes <small className="optional">(optional)</small></span><textarea rows="4" maxLength="1000" placeholder="Share any assistance or accessibility arrangements you'd like our team to know about." value={notes} onChange={(event) => setNotes(event.target.value)} /><small className="helper">These notes will be saved with your booking and shown to authorized staff. Only include details relevant to your travel arrangements.</small></label><button className="btn full">Continue to review</button></form></main>;
+  function submit(event) {event.preventDefault(); booking.setDraft({...draft, passenger: {accessibilityNotes: notes, accompanyBookingReference: accompanyRef.trim()}}); nav("/review");} 
+  return <main className="page narrow"><Progress step={2} /><Heading eyebrow="ALMOST THERE" title="Passenger details" text="Confirm the passenger account used for this booking." /><form className="panel form" onSubmit={submit}><div className="account-summary"><b>{auth.user.name}</b><span>{auth.user.email}</span></div><Field label="Accompanying passenger's booking reference (optional)" value={accompanyRef} set={setAccompanyRef} required={false} placeholder="Enter booking reference"/><label className="field"><span>Accessibility notes <small className="optional">(optional)</small></span><textarea rows="4" maxLength="1000" placeholder="Share any assistance or accessibility arrangements you'd like our team to know about." value={notes} onChange={(event) => setNotes(event.target.value)} /><small className="helper">These notes will be saved with your booking and shown to authorized staff. Only include details relevant to your travel arrangements.</small></label><button className="btn full">Continue to review</button></form></main>;
 }
 
 function detectCardBrand(digits) {
@@ -382,6 +399,7 @@ function Review() {
       const created = await booking.create({
         flightId: draft.flight.id,
         seatId: selectedSeat.seatId,
+        accompanyBookingReference: draft.passenger.accompanyBookingReference || null,
         accessibilityNotes: draft.passenger.accessibilityNotes || "",
         // Only non-sensitive display metadata is sent. Full PAN, expiry and CVV stay in this form.
         paymentDetails: {
@@ -511,6 +529,84 @@ function StaffDashboard() {
   const active = all.filter((item) => item.status !== "Cancelled").length;
   async function refresh() { setRefreshing(true); await booking.refreshBookings(); setRefreshing(false); }
   return <main className="page"><div className="heading-action"><Heading eyebrow="GOLDENFLIGHTS OPERATIONS" title="Staff dashboard" text="Review passenger bookings, payment records and accessibility requirements." /><button className="btn outline" onClick={refresh} disabled={refreshing}>{refreshing ? "Refreshing…" : "↻ Refresh bookings"}</button></div><div className="staff-stats"><div className="panel"><span>Total bookings</span><b>{all.length}</b></div><div className="panel"><span>Active bookings</span><b>{active}</b></div><div className="panel"><span>Cancelled</span><b>{all.length - active}</b></div></div><section className="panel staff-tools"><label className="field"><span>Search bookings</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Booking ID, passenger name or email" /></label><label className="field"><span>Booking status</span><select value={filter} onChange={(event) => setFilter(event.target.value)}><option>All</option><option>Confirmed</option><option>Changed</option><option>Cancelled</option></select></label></section>{booking.bookingError && <p className="error">{booking.bookingError}</p>}<div className="staff-results-head"><h2>Passenger bookings</h2><span>{visible.length} result(s)</span></div>{booking.bookingsLoading ? <p className="muted">Loading passenger bookings…</p> : visible.length ? <div className="list">{visible.map((item) => <BookingCard key={item.id} booking={item} staff />)}</div> : <Empty title="No matching bookings"><p>Try another search or status filter.</p></Empty>}<p className="note">Booking, payment metadata and accessibility notes are loaded from the database. Full card numbers and security codes are never stored.</p></main>;
+}
+
+// REP-05: staff flight management using the existing staff API.
+const flightFields = [
+  ["flightNumber", "Flight number", "text"], ["airline", "Airline", "text"],
+  ["departureCity", "Departure city", "text"], ["arrivalCity", "Arrival city", "text"],
+  ["departureDatetime", "Departure time (local)", "datetime-local"],
+  ["arrivalDatetime", "Arrival time (local)", "datetime-local"], ["basePrice", "Base price (CAD)", "number"],
+];
+const seatFields = [["rows", "Seat rows"], ["columns", "Seat columns (letters)"], ["businessRows", "Business rows"], ["businessSeatFee", "Business seat fee (CAD)"], ["economySeatFee", "Economy seat fee (CAD)"]];
+const blankFlight = () => ({ flightNumber: "", airline: "", departureCity: "", arrivalCity: "", departureDatetime: "", arrivalDatetime: "", basePrice: "", status: "Scheduled", rows: 20, columns: "ABCDEF", businessRows: 3, businessSeatFee: 0, economySeatFee: 0 });
+function localDateTime(value) {
+  const d = new Date(value);
+  return `${formatLocalDate(d)}T${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:${String(d.getSeconds()).padStart(2, "0")}`;
+}
+function ManageFlights() {
+  const [flights, setFlights] = useState([]), [form, setForm] = useState(null), [editing, setEditing] = useState(null);
+  const [loading, setLoading] = useState(true), [saving, setSaving] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("");
+  async function load() {
+    setLoading(true);
+    try { setFlights((await apiRequest("/staff/flights")).flights || []); }
+    catch (err) { setError(err.message); }
+    finally { setLoading(false); }
+  }
+  useEffect(() => { load(); }, []);
+  function open(flight) {
+    setError(""); setNotice(""); setEditing(flight || null);
+    setForm(flight ? { ...flight, departureDatetime: localDateTime(flight.departureDatetime), arrivalDatetime: localDateTime(flight.arrivalDatetime) } : blankFlight());
+  }
+  const change = (key, value) => setForm(prev => ({ ...prev, [key]: value }));
+  async function save(event) {
+    event.preventDefault(); setSaving(true); setError(""); setNotice("");
+    try {
+      const body = Object.fromEntries(flightFields.map(([key]) => [key, form[key]]));
+      for (const key of ["departureDatetime", "arrivalDatetime"]) body[key] = new Date(body[key]).toISOString();
+      body.basePrice = Number(body.basePrice); body.status = form.status;
+      if (!editing) body.seatMap = Object.fromEntries(seatFields.map(([key]) => [key, key === "columns" ? form[key] : Number(form[key])]));
+      if (editing) {
+        for (const key of Object.keys(body)) {
+          const old = key.endsWith("Datetime") ? new Date(editing[key]).toISOString() : key === "basePrice" ? Number(editing[key]) : editing[key];
+          if (body[key] === old) delete body[key];
+        }
+        if (!Object.keys(body).length) { setNotice("No changes to save."); return; }
+      }
+      await apiRequest(editing ? `/staff/flights/${editing.flightId}` : "/staff/flights", { method: editing ? "PATCH" : "POST", body });
+      setNotice(editing ? "Flight updated." : "Flight added."); setForm(null); setEditing(null); await load();
+    } catch (err) { setError(err.message); } finally { setSaving(false); }
+  }
+  return <main className="page"><div className="heading-action"><Heading eyebrow="GOLDENFLIGHTS OPERATIONS" title="Manage flights" text="Add flights and update existing scheduled flights." /><button className="btn" disabled={saving} onClick={() => open(null)}>Add flight</button></div>
+    {error && <p className="error" role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
+    {form && <section className="panel"><h2>{editing ? "Modify flight" : "Add flight"}</h2><form className="form" onSubmit={save}><fieldset disabled={saving} style={{ border: 0, padding: 0, margin: 0 }}>
+      <div className="staff-tools">{flightFields.map(([key, label, type]) => <Field key={key} label={label} type={type} value={form[key]} set={v => change(key, v)} {...(type === "number" ? { min: 0, max: 99999999.99, step: "0.01" } : type === "datetime-local" ? { step: 1 } : { maxLength: key === "flightNumber" ? 20 : 100 })} />)}<label className="field"><span>Status</span><select value={form.status} onChange={e => change("status", e.target.value)}><option>Scheduled</option><option>Cancelled</option></select></label></div>
+      {!editing && <><h3>Seat configuration</h3><div className="staff-tools">{seatFields.map(([key, label]) => <Field key={key} label={label} type={key === "columns" ? "text" : "number"} value={form[key]} set={v => change(key, v)} {...(key === "columns" ? { maxLength: 10, pattern: "[A-Za-z]{1,10}" } : { min: 0, max: key === "rows" ? 60 : key === "businessRows" ? Number(form.rows) : 99999999.99, step: key.endsWith("Fee") ? "0.01" : 1 })} />)}</div></>}
+      <div className="modal-actions"><button type="button" className="btn outline" onClick={() => { setForm(null); setEditing(null); }}>Close</button><button className="btn" type="submit">{saving ? "Saving…" : "Save flight"}</button></div></fieldset></form></section>}
+    {loading ? <p className="muted">Loading flights…</p> : <div className="table-wrap"><table className="pax-table"><thead><tr><th>Flight</th><th>Route</th><th>Departure</th><th>Arrival</th><th>Price (CAD)</th><th>Status</th><th>Seats</th><th></th></tr></thead><tbody>{flights.map(f => <tr key={f.flightId}><td>{f.flightNumber} · {f.airline}</td><td>{f.departureCity} → {f.arrivalCity}</td><td>{new Date(f.departureDatetime).toLocaleString()}</td><td>{new Date(f.arrivalDatetime).toLocaleString()}</td><td>${Number(f.basePrice).toFixed(2)}</td><td>{f.status}</td><td>{f.activeBookings} booked / {f.totalSeats}</td><td><button className="btn small outline" disabled={saving || new Date(f.departureDatetime) <= new Date()} onClick={() => open(f)}>Modify</button></td></tr>)}</tbody></table>{!flights.length && <p className="muted">No flights found.</p>}</div>}
+  </main>;
+}
+
+// REP-01: popularity rankings and route attribute filters.
+function PopularRoutes() {
+  const [options, setOptions] = useState({ airlines: [], departureCities: [], arrivalCities: [] });
+  const [filters, setFilters] = useState({ groupBy: "route", airline: "", departureCity: "", arrivalCity: "", limit: "100" });
+  const [data, setData] = useState(null), [loading, setLoading] = useState(true), [error, setError] = useState(""), [optionsError, setOptionsError] = useState("");
+  useEffect(() => { let active = true; apiRequest("/staff/reports/routes/options").then(result => { if (active) setOptions(result); }).catch(err => { if (active) setOptionsError(err.message); }); return () => { active = false; }; }, []);
+  useEffect(() => {
+    let active = true; setLoading(true); setError(""); setData(null);
+    const params = new URLSearchParams(Object.entries(filters).filter(([, value]) => value !== ""));
+    apiRequest(`/staff/reports/routes?${params}`).then(result => { if (active) setData(result); }).catch(err => { if (active) setError(err.message); }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [filters]);
+  const change = (key, value) => setFilters(prev => ({ ...prev, [key]: value }));
+  return <main className="page"><Heading eyebrow="GOLDENFLIGHTS OPERATIONS" title="Popular routes" text="Rank routes, departures and destinations by non-cancelled bookings on non-cancelled flights." />
+    <section className="panel staff-tools three"><label className="field"><span>Rank by</span><select value={filters.groupBy} onChange={e => change("groupBy", e.target.value)}><option value="route">Popular routes</option><option value="departure">Popular departures</option><option value="destination">Popular destinations</option></select></label>
+      {[["airline", "Airline", options.airlines], ["departureCity", "Departure city", options.departureCities], ["arrivalCity", "Destination", options.arrivalCities]].map(([key, label, values]) => <label className="field" key={key}><span>{label}</span><select value={filters[key]} onChange={e => change(key, e.target.value)}><option value="">All</option>{values.map(v => <option key={v}>{v}</option>)}</select></label>)}
+      <label className="field"><span>Top X results</span><select value={filters.limit} onChange={e => change("limit", e.target.value)}>{Array.from({ length: 100 }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n}</option>)}</select></label></section>
+    {optionsError && <p className="error">{optionsError}</p>}{error && <p className="error">{error}</p>}
+    {loading ? <p className="muted">Loading routes…</p> : data && (data.results.length ? <div className="table-wrap"><table className="pax-table"><thead><tr><th>Rank</th>{data.groupBy === "route" ? <><th>Departure</th><th>Destination</th></> : <th>{data.groupBy === "departure" ? "Departure" : "Destination"}</th>}<th>Passengers</th><th>Flights</th><th>Passengers per flight</th></tr></thead><tbody>{data.results.map(r => <tr key={r.rank}><td>{r.rank}</td>{data.groupBy === "route" ? <><td>{r.departureCity}</td><td>{r.arrivalCity}</td></> : <td>{r.city}</td>}<td>{r.passengers}</td><td>{r.flights}</td><td>{r.passengersPerFlight}</td></tr>)}</tbody></table></div> : <Empty title="No routes found"><p>Try different filters.</p></Empty>)}
+  </main>;
 }
 
 export default App;

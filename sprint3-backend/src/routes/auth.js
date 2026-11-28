@@ -34,7 +34,11 @@ router.post(
     const errors = {};
     let dateOfBirth = null;
     try {
-      dateOfBirth = parseDateOfBirth(req.body?.dateOfBirth); // optional
+      dateOfBirth = parseDateOfBirth(req.body?.dateOfBirth);
+
+      if (!dateOfBirth) {
+        errors.dateOfBirth = 'Date of birth is required';
+      }
     } catch (err) {
       errors.dateOfBirth = err.message;
     }

@@ -13,7 +13,6 @@ const PERMISSIONS = {
   ],
   Staff: [
     'flights:search',
-    'bookings:create',
     'bookings:read:own',
     'bookings:update:own',
     'bookings:cancel:own',

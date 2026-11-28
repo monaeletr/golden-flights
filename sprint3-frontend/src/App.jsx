@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from "react";
-import { Routes, Route, Link, NavLink, useNavigate, useLocation, Navigate } from "react-router-dom";
+import { Routes, Route, Link, NavLink, useNavigate, useLocation, useParams, Navigate } from "react-router-dom";
 
 const airports = [
   { code: "YYZ", city: "Toronto" }, { code: "YVR", city: "Vancouver" },
@@ -208,25 +208,11 @@ function App() {
       await refreshBookings();
       return mapApiBooking(data.booking);
     },
-    create: async ({
-      flightId,
-      seatId,
-      accessibilityNotes,
-      accompanyBookingReference,
-      paymentDetails
-    }) => {
+    create: async ({ flightId, seatId, accessibilityNotes, accompanyBookingReference, paymentDetails }) => {
       const data = await apiRequest("/bookings", {
-        method: "POST",
-        token,
-        body: {
-          flightId,
-          seatId,
-          accessibilityNotes,
-          accompanyBookingReference,
-          paymentDetails
-        },
+        method: "POST", token,
+        body: { flightId, seatId, accessibilityNotes, accompanyBookingReference, paymentDetails },
       });
-
       await refreshBookings();
       return mapApiBooking(data.booking);
     },
@@ -262,6 +248,7 @@ function Shell() {
       <Route path="/passenger" element={<Guard><PassengerGuard><Passenger /></PassengerGuard></Guard>} />
       <Route path="/review" element={<Guard><PassengerGuard><Review /></PassengerGuard></Guard>} />
       <Route path="/confirmed" element={<Guard><PassengerGuard><Confirmed /></PassengerGuard></Guard>} />
+      <Route path="/cancellation-policy/:bookingId" element={<Guard><PassengerGuard><CancellationPolicyPage /></PassengerGuard></Guard>} />
       <Route path="/my-bookings" element={<Guard><PassengerGuard><MyBookings /></PassengerGuard></Guard>} />
       <Route path="/staff" element={<Guard><StaffGuard><StaffDashboard /></StaffGuard></Guard>} />
       <Route path="/staff/passengers" element={<Guard><StaffGuard><PassengerList /></StaffGuard></Guard>} />
@@ -295,7 +282,7 @@ function AuthPage({ mode }) {
     if (result !== "Passenger" && result !== "Staff") setError(result);
     else nav(reg ? "/search" : (loc.state?.from || (result === "Staff" ? "/staff" : "/search")), { replace: true });
   }
-  return <main className="auth-page"><section className="auth-card"><span className="eyebrow">✦ GOLDENFLIGHTS</span><h1>{reg ? "Create your account" : "Welcome back"}</h1><p className="muted">{reg ? "A world of possibilities starts here" : "Sign in with your GoldenFlights account"}</p><form className="form" onSubmit={submit}>{reg && <Field label="Full name" value={form.name} set={(v) => setForm({ ...form, name: v })} />}{reg && (<Field label="Date of birth" type="date" value={form.dateOfBirth} set={(v) => setForm({ ...form, dateOfBirth: v })} max={new Date().toISOString().slice(0, 10)} min="1900-01-01"/>)}<Field label="Email address" type="email" value={form.email} set={(v) => setForm({ ...form, email: v })} /><Field label="Password" type="password" value={form.password} set={(v) => setForm({ ...form, password: v })} />{error && <p className="error">{error}</p>}<button className="btn full" disabled={submitting}>{submitting ? "Please wait…" : reg ? "Create account" : "Log in"}</button><p className="note">Staff members use their existing staff account. Your dashboard is selected automatically based on your account role.</p><p className="form-foot">{reg ? "Already registered?" : "New to GoldenFlights?"} <Link to={reg ? "/login" : "/register"}>{reg ? "Log in" : "Create an account"}</Link></p></form></section></main>;
+  return <main className="auth-page"><section className="auth-card"><span className="eyebrow">✦ GOLDENFLIGHTS</span><h1>{reg ? "Create your account" : "Welcome back"}</h1><p className="muted">{reg ? "A world of possibilities starts here" : "Sign in with your GoldenFlights account"}</p><form className="form" onSubmit={submit}>{reg && <Field label="Full name" value={form.name} set={(v) => setForm({ ...form, name: v })} />}{reg && (<Field label="Date of birth" type="date" value={form.dateOfBirth} set={(v) => setForm({ ...form, dateOfBirth: v })} max={today()} min="1900-01-01"/>)}<Field label="Email address" type="email" value={form.email} set={(v) => setForm({ ...form, email: v })} /><Field label="Password" type="password" value={form.password} set={(v) => setForm({ ...form, password: v })} />{error && <p className="error">{error}</p>}<button className="btn full" disabled={submitting}>{submitting ? "Please wait…" : reg ? "Create account" : "Log in"}</button><p className="note">Staff members use their existing staff account. Your dashboard is selected automatically based on your account role.</p><p className="form-foot">{reg ? "Already registered?" : "New to GoldenFlights?"} <Link to={reg ? "/login" : "/register"}>{reg ? "Log in" : "Create an account"}</Link></p></form></section></main>;
 }
 
 function Field({ label, type = "text", value, set, ...props }) {
@@ -365,7 +352,7 @@ function Passenger() {
   const [notes, setNotes] = useState(draft?.passenger?.accessibilityNotes || "");
   if (!draft?.flight || !draft.seats?.length) return <Empty title="Complete your flight and seat selection first"><Link className="btn" to="/search">Start again</Link></Empty>;
   function submit(event) {event.preventDefault(); booking.setDraft({...draft, passenger: {accessibilityNotes: notes, accompanyBookingReference: accompanyRef.trim()}}); nav("/review");} 
-  return <main className="page narrow"><Progress step={2} /><Heading eyebrow="ALMOST THERE" title="Passenger details" text="Confirm the passenger account used for this booking." /><form className="panel form" onSubmit={submit}><div className="account-summary"><b>{auth.user.name}</b><span>{auth.user.email}</span></div><Field label="Accompanying passenger's booking reference (optional)" value={accompanyRef} set={setAccompanyRef} required={false} placeholder="Enter booking reference"/><label className="field"><span>Accessibility notes <small className="optional">(optional)</small></span><textarea rows="4" maxLength="1000" placeholder="Share any assistance or accessibility arrangements you'd like our team to know about." value={notes} onChange={(event) => setNotes(event.target.value)} /><small className="helper">These notes will be saved with your booking and shown to authorized staff. Only include details relevant to your travel arrangements.</small></label><button className="btn full">Continue to review</button></form></main>;
+  return <main className="page narrow"><Progress step={2} /><Heading eyebrow="ALMOST THERE" title="Passenger details" text="Confirm the passenger account used for this booking." /><form className="panel form" onSubmit={submit}><div className="account-summary"><b>{auth.user.name}</b><span>{auth.user.email}</span></div><Field label="Accompanying passenger's booking reference (optional)" value={accompanyRef} set={setAccompanyRef} required={false} placeholder="Enter booking reference"/><small className="helper">If you are travelling with an accompanying adult, enter their booking reference for the same flight. Leave blank if travelling alone.</small><label className="field"><span>Accessibility notes <small className="optional">(optional)</small></span><textarea rows="4" maxLength="1000" placeholder="Share any assistance or accessibility arrangements you'd like our team to know about." value={notes} onChange={(event) => setNotes(event.target.value)} /><small className="helper">These notes will be saved with your booking and shown to authorized staff. Only include details relevant to your travel arrangements.</small></label><button className="btn full">Continue to review</button></form></main>;
 }
 
 function detectCardBrand(digits) {
@@ -418,15 +405,58 @@ function Review() {
     <section className="panel review"><h3>Flight</h3><div className="review-route"><b>{draft.flight.from}</b> → <b>{draft.flight.to}</b></div><p>{draft.flight.airline} · {draft.flight.flightNumber} · {draft.flight.departure}–{draft.flight.arrival}</p><p>{draft.flight.date} · 1 passenger</p><hr /><h3>Passenger</h3><p>Seat: {selectedSeat.seatNumber}</p>{draft.passenger.accessibilityNotes && <><hr /><h3>Accessibility notes</h3><p>{draft.passenger.accessibilityNotes}</p></>}
       <hr /><h3>Price breakdown</h3>{quoteError && <p className="error">{quoteError}</p>}{quote ? <>{quote.charges.map((charge) => <div className="charge-row" key={charge.chargeType}><span>{charge.description}</span><b>${Number(charge.amount).toFixed(2)}</b></div>)}<div className="total"><span>Total (CAD)</span><b>${Number(quote.total).toFixed(2)}</b></div></> : <p className="muted">Calculating total…</p>}
     </section>
+    {quote && <section className="panel"><CancellationTerms policy={quote.cancellationPolicy} estimate={quote.ifCancelledNow} prospective /></section>}
     <form className="panel form payment-form" onSubmit={submit}>
       <div><span className="eyebrow">DEMO CHECKOUT</span><h2>Card details</h2><p className="payment-warning">Simulation only — no payment is processed. Use fictional test details only. The full card number, expiry date and security code are not sent to the server or stored. To test a declined payment, use a card number ending in 0002.</p></div>
       <Field label="Name on card" value={card.name} set={(v) => setCard({ ...card, name: v })} autoComplete="cc-name" maxLength={120} />
       <label className="field"><span>Card number</span><input value={card.number} onChange={(event) => setCard({ ...card, number: event.target.value.replace(/[^\d ]/g, "").slice(0, 23) })} inputMode="numeric" autoComplete="cc-number" placeholder="Enter fictional card number" minLength={12} maxLength={23} pattern="[0-9 ]{12,23}" required /></label>
       <div className="two-col"><label className="field"><span>Expiry (MM/YY)</span><input value={card.expiry} onChange={(event) => setCard({ ...card, expiry: event.target.value.slice(0, 5) })} inputMode="numeric" autoComplete="cc-exp" placeholder="MM/YY" pattern="[0-9]{2}/[0-9]{2}" required /></label><label className="field"><span>Security code</span><input type="password" value={card.cvv} onChange={(event) => setCard({ ...card, cvv: event.target.value.replace(/\D/g, "").slice(0, 4) })} inputMode="numeric" autoComplete="cc-csc" placeholder="CVV" minLength={3} maxLength={4} pattern="[0-9]{3,4}" required /></label></div>
       {error && <p className="error">{error}</p>}
-      <button className="btn full" disabled={submitting || !quote}>{submitting ? "Saving booking…" : `Confirm demo booking${quote ? ` · $${Number(quote.total).toFixed(2)}` : ""}`}</button>
+      <button className="btn full" disabled={submitting || !quote?.cancellationPolicy}>{submitting ? "Saving booking…" : `Confirm demo booking${quote ? ` · $${Number(quote.total).toFixed(2)}` : ""}`}</button>
       <p className="note">This is a mock checkout for a project demonstration. The backend records a simulated payment status and receipt only.</p>
     </form>
+  </main>;
+}
+
+// UI-07: display the live policy returned by the backend.
+function CancellationTerms({ policy, estimate, prospective = false, canCancel = true, reason }) {
+  const money = value => `$${Number(value).toFixed(2)} CAD`;
+  const date = value => new Date(value).toLocaleString();
+  if (!policy) return <p className="error">Cancellation policy is unavailable.</p>;
+  return <div className="form">
+    <h3>Cancellation policy</h3>
+    <p className="muted">Deadlines are shown in your local time. The applicable tier depends on when you cancel.</p>
+    {policy.tiers?.length ? <div className="table-wrap"><table className="pax-table"><thead><tr><th>Minimum notice</th><th>Cancel by</th><th>Fee</th><th>Refund percentage</th></tr></thead><tbody>{policy.tiers.map(tier => <tr key={tier.policyId}><td>{tier.minHoursBeforeDeparture} hours</td><td>{date(tier.cancelBy)}</td><td>{money(tier.feeAmount)}</td><td>{tier.refundPercent}%</td></tr>)}</tbody></table></div> : <p>No refund tiers are available. No refund applies.</p>}
+    {policy.nonRefundableAfter && <p>Non-refundable after {date(policy.nonRefundableAfter)}.</p>}
+    <p>{policy.refundRule}</p>
+    {!canCancel ? <p className="note">{reason || "This booking cannot be cancelled."}</p> : estimate && <div className="account-summary">
+      <b>{prospective ? "Estimated refund if booked and cancelled now" : "If you cancel now"}</b>
+      <span>Refund eligible: {estimate.eligibleForRefund ? "Yes" : "No"}</span>
+      <span>Cancellation fee: {money(estimate.feeAmount)}</span>
+      <span>Refund percentage: {estimate.refundPercent}%</span>
+      <span>Estimated refund: {money(estimate.refundAmount)}</span>
+      {estimate.termsEndAt && <span>Current terms end: {date(estimate.termsEndAt)}</span>}
+    </div>}
+    <p className="note">Refunds depend on the amount paid and the policy applicable at cancellation. Payments and refunds are simulated.</p>
+  </div>;
+}
+
+function CancellationPolicyPage() {
+  const { bookingId } = useParams();
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    setData(null); setError("");
+    apiRequest(`/bookings/${bookingId}/cancellation-quote`)
+      .then(result => { if (active) setData(result); })
+      .catch(err => { if (active) setError(err.message); });
+    return () => { active = false; };
+  }, [bookingId]);
+  return <main className="page narrow">
+    <Heading eyebrow="YOUR TRAVEL JOURNAL" title="Cancellation policy" text={data ? `Booking ${data.bookingReference}` : "Review cancellation deadlines, fees and refund eligibility."} />
+    <Link className="text-btn" to="/my-bookings">← Back to my bookings</Link>
+    {error ? <p className="error">{error}</p> : !data ? <p className="muted">Loading cancellation policy…</p> : <section className="panel"><CancellationTerms policy={data.cancellationPolicy} estimate={data.ifCancelledNow} canCancel={data.canCancel} reason={data.reason} /></section>}
   </main>;
 }
 
@@ -447,7 +477,7 @@ function MyBookings() {
 }
 
 function BookingCard({ booking: item, onEdit, onChangeSeat, onCancel, staff = false }) {
-  return <article className="panel booking"><div className="booking-top"><small>BOOKING {item.id}</small><span className={`status ${item.status.toLowerCase()}`}>{item.status}{item.checkInStatus === "Checked in" ? " · Checked in" : ""}</span></div><div className="booking-route"><div><b>{item.flight.from}</b><small>{item.flight.departure}</small></div><span>✈</span><div><b>{item.flight.to}</b><small>{item.flight.arrival}</small></div></div><div className="booking-meta"><span>{item.search.date}</span><span>{item.flight.airline}</span><span>Flight: {item.flight.flightNumber}</span><span>Seat: {item.seats.length ? item.seats.join(", ") : "Not assigned"}</span><b>${Number(item.total).toFixed(2)} CAD</b></div>{staff && <div className="staff-passenger"><b>{item.passenger?.firstName} {item.passenger?.lastName}</b><span>{item.passenger?.email}</span></div>}{item.payment && <div className="payment-record"><b>Simulated payment · {item.payment.status}</b><span>{item.payment.cardholderName ? `${item.payment.cardholderName} · ` : ""}{item.payment.cardBrand || "Card"} ending {item.payment.cardLastFour || "••••"} · {item.payment.paymentMode || "MOCK"}</span>{item.payment.receiptNumber && <small>Receipt {item.payment.receiptNumber}</small>}</div>}{item.status === "Cancelled" && item.refundAmount !== null && <div className="payment-record"><b>Cancellation refund</b><span>${Number(item.refundAmount).toFixed(2)} CAD (simulated; no money moves in this demo)</span></div>}{item.accessibilityNotes && <div className="accessibility-note"><b>♿ Accessibility notes</b><p>{item.accessibilityNotes}</p></div>}{!staff && item.status !== "Cancelled" && <div className="booking-actions"><button className="btn small outline" onClick={onChangeSeat}>Change seat</button><button className="btn small outline" onClick={onEdit}>Update accessibility notes</button><button className="btn danger small" onClick={onCancel}>Cancel booking</button></div>}</article>;
+  return <article className="panel booking"><div className="booking-top"><small>BOOKING {item.id}</small><span className={`status ${item.status.toLowerCase()}`}>{item.status}{item.checkInStatus === "Checked in" ? " · Checked in" : ""}</span></div><div className="booking-route"><div><b>{item.flight.from}</b><small>{item.flight.departure}</small></div><span>✈</span><div><b>{item.flight.to}</b><small>{item.flight.arrival}</small></div></div><div className="booking-meta"><span>{item.search.date}</span><span>{item.flight.airline}</span><span>Flight: {item.flight.flightNumber}</span><span>Seat: {item.seats.length ? item.seats.join(", ") : "Not assigned"}</span><b>${Number(item.total).toFixed(2)} CAD</b></div>{staff && <div className="staff-passenger"><b>{item.passenger?.firstName} {item.passenger?.lastName}</b><span>{item.passenger?.email}</span></div>}{item.payment && <div className="payment-record"><b>Simulated payment · {item.payment.status}</b><span>{item.payment.cardholderName ? `${item.payment.cardholderName} · ` : ""}{item.payment.cardBrand || "Card"} ending {item.payment.cardLastFour || "••••"} · {item.payment.paymentMode || "MOCK"}</span>{item.payment.receiptNumber && <small>Receipt {item.payment.receiptNumber}</small>}</div>}{item.status === "Cancelled" && item.refundAmount !== null && <div className="payment-record"><b>Cancellation refund</b><span>${Number(item.refundAmount).toFixed(2)} CAD (simulated; no money moves in this demo)</span></div>}{item.accessibilityNotes && <div className="accessibility-note"><b>♿ Accessibility notes</b><p>{item.accessibilityNotes}</p></div>}{!staff && <div className="booking-actions"><Link className="btn small outline" to={`/cancellation-policy/${item.bookingId}`}>View Cancellation Policy</Link></div>}{!staff && item.status !== "Cancelled" && <div className="booking-actions"><button className="btn small outline" onClick={onChangeSeat}>Change seat</button><button className="btn small outline" onClick={onEdit}>Update accessibility notes</button><button className="btn danger small" onClick={onCancel}>Cancel booking</button></div>}</article>;
 }
 
 function EditBookingModal({ booking: item, onClose, onSave }) {

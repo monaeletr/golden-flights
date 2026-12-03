@@ -250,6 +250,7 @@ function Shell() {
       <Route path="/confirmed" element={<Guard><PassengerGuard><Confirmed /></PassengerGuard></Guard>} />
       <Route path="/cancellation-policy/:bookingId" element={<Guard><PassengerGuard><CancellationPolicyPage /></PassengerGuard></Guard>} />
       <Route path="/my-bookings" element={<Guard><PassengerGuard><MyBookings /></PassengerGuard></Guard>} />
+      <Route path="/receipt/:bookingId" element={<Guard><PassengerGuard><ReceiptPage /></PassengerGuard></Guard>} />
       <Route path="/staff" element={<Guard><StaffGuard><StaffDashboard /></StaffGuard></Guard>} />
       <Route path="/staff/passengers" element={<Guard><StaffGuard><PassengerList /></StaffGuard></Guard>} />
       <Route path="/staff/flights" element={<Guard><StaffGuard><ManageFlights /></StaffGuard></Guard>} />
@@ -282,7 +283,7 @@ function AuthPage({ mode }) {
     if (result !== "Passenger" && result !== "Staff") setError(result);
     else nav(reg ? "/search" : (loc.state?.from || (result === "Staff" ? "/staff" : "/search")), { replace: true });
   }
-  return <main className="auth-page"><section className="auth-card"><span className="eyebrow">✦ GOLDENFLIGHTS</span><h1>{reg ? "Create your account" : "Welcome back"}</h1><p className="muted">{reg ? "A world of possibilities starts here" : "Sign in with your GoldenFlights account"}</p><form className="form" onSubmit={submit}>{reg && <Field label="Full name" value={form.name} set={(v) => setForm({ ...form, name: v })} />}{reg && (<Field label="Date of birth" type="date" value={form.dateOfBirth} set={(v) => setForm({ ...form, dateOfBirth: v })} max={today()} min="1900-01-01"/>)}<Field label="Email address" type="email" value={form.email} set={(v) => setForm({ ...form, email: v })} /><Field label="Password" type="password" value={form.password} set={(v) => setForm({ ...form, password: v })} />{error && <p className="error">{error}</p>}<button className="btn full" disabled={submitting}>{submitting ? "Please wait…" : reg ? "Create account" : "Log in"}</button><p className="note">Staff members use their existing staff account. Your dashboard is selected automatically based on your account role.</p><p className="form-foot">{reg ? "Already registered?" : "New to GoldenFlights?"} <Link to={reg ? "/login" : "/register"}>{reg ? "Log in" : "Create an account"}</Link></p></form></section></main>;
+  return <main className="auth-page"><section className="auth-card"><span className="eyebrow">✦ GOLDENFLIGHTS</span><h1>{reg ? "Create your account" : "Welcome back"}</h1><p className="muted">{reg ? "A world of possibilities starts here" : "Sign in with your GoldenFlights account"}</p><form className="form" onSubmit={submit}>{reg && <Field label="Full name" value={form.name} set={(v) => setForm({ ...form, name: v })} />}{reg && (<Field label="Date of birth" type="date" value={form.dateOfBirth} set={(v) => setForm({ ...form, dateOfBirth: v })} max={today()} min="1900-01-01"/>)}<Field label="Email address" type="email" value={form.email} set={(v) => setForm({ ...form, email: v })} /><Field label="Password" type="password" value={form.password} set={(v) => setForm({ ...form, password: v })} />{error && <p className="error">{error}</p>}<button className="btn full" disabled={submitting}>{submitting ? "Please wait…" : reg ? "Create account" : "Log in"}</button><p className="form-foot">{reg ? "Already registered?" : "New to GoldenFlights?"} <Link to={reg ? "/login" : "/register"}>{reg ? "Log in" : "Create an account"}</Link></p></form></section></main>;
 }
 
 function Field({ label, type = "text", value, set, ...props }) {
@@ -338,9 +339,15 @@ function Seats() {
   }, [draft?.flight?.id]);
   if (!draft?.flight) return <Empty title="Select a flight first"><Link className="btn" to="/search">Search flights</Link></Empty>;
   const rows = [...new Set(seats.map((seat) => seat.seatNumber.match(/^\d+/)?.[0]).filter(Boolean))].sort((a, b) => Number(a) - Number(b));
-  function toggle(seat) {
-    const selected = draft.seats || [];
-    booking.setDraft({ ...draft, seats: selected.some((item) => item.seatId === seat.seatId) ? [] : [{ seatId: seat.seatId, seatNumber: seat.seatNumber }] });
+  function toggle(seat) {const selected = draft.seats || []; booking.setDraft({...draft, seats: selected.some((item) => item.seatId === seat.seatId)
+      ? []
+      : [{
+          seatId: seat.seatId,
+          seatNumber: seat.seatNumber,
+          seatClass: seat.seatClass,
+          seatFee: seat.seatFee
+        }]
+    });
   }
   const chosen = draft.seats?.[0];
   return <main className="page"><Progress step={1} /><Heading eyebrow="MAKE IT YOURS" title="Choose your seat" text={`Select one available seat for ${draft.flight.from} → ${draft.flight.to}.`} />{error && <p className="error">{error}</p>}<div className="seat-layout"><section className="panel"><div className="legend"><span>🟩 Available</span><span>🟦 Selected</span><span>⬜ Unavailable</span></div>{loading ? <p className="muted">Loading seat map…</p> : <div className="seatmap">{rows.map((row) => <div className="seatrow" key={row}><small>{row}</small>{[...new Set(seats.filter((seat) => seat.seatNumber.match(/^\d+/)?.[0] === row).map((seat) => seat.seatNumber.slice(String(row).length)))].sort().map((letter, index) => { const seat = seats.find((item) => item.seatNumber === `${row}${letter}`); const selected = chosen?.seatId === seat.seatId; return <button type="button" key={seat.seatId} disabled={!seat.available} className={`seat ${!seat.available ? "occupied" : selected ? "chosen" : ""} ${index === 3 ? "aisle" : ""}`} onClick={() => toggle(seat)} title={`${seat.seatNumber} · ${seat.seatClass}`}>{letter}</button>; })}</div>)}</div>}</section><aside className="panel"><h3>Your selection</h3><p>{chosen?.seatNumber || "No seat selected yet"}</p><p className="muted">{chosen ? `${chosen.seatClass} · $${Number(chosen.seatFee).toFixed(2)} seat fee` : "Choose one seat to continue."}</p><button className="btn full" disabled={!chosen || loading} onClick={() => nav("/passenger")}>Continue</button><button className="text-btn" onClick={() => nav("/results")}>← Back to flights</button></aside></div></main>;
@@ -401,15 +408,15 @@ function Review() {
     finally { setSubmitting(false); }
   }
 
-  return <main className="page narrow"><Progress step={3} /><Heading eyebrow="FINAL CHECK" title="Review and confirm" text="Review your itinerary and enter fictional card details to complete the demo booking." />
+  return <main className="page narrow"><Progress step={3} /><Heading eyebrow="FINAL CHECK" title="Review and confirm" text="Review your itinerary and enter your card details to complete the demo booking." />
     <section className="panel review"><h3>Flight</h3><div className="review-route"><b>{draft.flight.from}</b> → <b>{draft.flight.to}</b></div><p>{draft.flight.airline} · {draft.flight.flightNumber} · {draft.flight.departure}–{draft.flight.arrival}</p><p>{draft.flight.date} · 1 passenger</p><hr /><h3>Passenger</h3><p>Seat: {selectedSeat.seatNumber}</p>{draft.passenger.accessibilityNotes && <><hr /><h3>Accessibility notes</h3><p>{draft.passenger.accessibilityNotes}</p></>}
       <hr /><h3>Price breakdown</h3>{quoteError && <p className="error">{quoteError}</p>}{quote ? <>{quote.charges.map((charge) => <div className="charge-row" key={charge.chargeType}><span>{charge.description}</span><b>${Number(charge.amount).toFixed(2)}</b></div>)}<div className="total"><span>Total (CAD)</span><b>${Number(quote.total).toFixed(2)}</b></div></> : <p className="muted">Calculating total…</p>}
     </section>
     {quote && <section className="panel"><CancellationTerms policy={quote.cancellationPolicy} estimate={quote.ifCancelledNow} prospective /></section>}
     <form className="panel form payment-form" onSubmit={submit}>
-      <div><span className="eyebrow">DEMO CHECKOUT</span><h2>Card details</h2><p className="payment-warning">Simulation only — no payment is processed. Use fictional test details only. The full card number, expiry date and security code are not sent to the server or stored. To test a declined payment, use a card number ending in 0002.</p></div>
+      <div><span className="eyebrow">DEMO CHECKOUT</span><h2>Card details</h2><p className="payment-warning">Simulation only — no payment is processed. To test a declined payment, use a card number ending in 0002.</p></div>
       <Field label="Name on card" value={card.name} set={(v) => setCard({ ...card, name: v })} autoComplete="cc-name" maxLength={120} />
-      <label className="field"><span>Card number</span><input value={card.number} onChange={(event) => setCard({ ...card, number: event.target.value.replace(/[^\d ]/g, "").slice(0, 23) })} inputMode="numeric" autoComplete="cc-number" placeholder="Enter fictional card number" minLength={12} maxLength={23} pattern="[0-9 ]{12,23}" required /></label>
+      <label className="field"><span>Card number</span><input value={card.number} onChange={(event) => setCard({ ...card, number: event.target.value.replace(/[^\d ]/g, "").slice(0, 23) })} inputMode="numeric" autoComplete="cc-number" placeholder="Enter card number" minLength={12} maxLength={23} pattern="[0-9 ]{12,23}" required /></label>
       <div className="two-col"><label className="field"><span>Expiry (MM/YY)</span><input value={card.expiry} onChange={(event) => setCard({ ...card, expiry: event.target.value.slice(0, 5) })} inputMode="numeric" autoComplete="cc-exp" placeholder="MM/YY" pattern="[0-9]{2}/[0-9]{2}" required /></label><label className="field"><span>Security code</span><input type="password" value={card.cvv} onChange={(event) => setCard({ ...card, cvv: event.target.value.replace(/\D/g, "").slice(0, 4) })} inputMode="numeric" autoComplete="cc-csc" placeholder="CVV" minLength={3} maxLength={4} pattern="[0-9]{3,4}" required /></label></div>
       {error && <p className="error">{error}</p>}
       <button className="btn full" disabled={submitting || !quote?.cancellationPolicy}>{submitting ? "Saving booking…" : `Confirm demo booking${quote ? ` · $${Number(quote.total).toFixed(2)}` : ""}`}</button>
@@ -460,6 +467,158 @@ function CancellationPolicyPage() {
   </main>;
 }
 
+function ReceiptPage() {
+  const { bookingId } = useParams();
+  const [item, setItem] = useState(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    setItem(null);
+    setError("");
+
+    apiRequest(`/bookings/${encodeURIComponent(bookingId)}`)
+      .then(({ booking }) => {
+        if (active) setItem(mapApiBooking(booking));
+      })
+      .catch(err => {
+        if (active) setError(err.message);
+      });
+
+    return () => { active = false; };
+  }, [bookingId]);
+
+  const payment = item?.payment;
+  const money = amount => `$${Number(amount).toFixed(2)} CAD`;
+
+  return (
+    <main className="page narrow">
+      <style>{`
+        @media print {
+          body * {
+            visibility: hidden;
+          }
+
+          #payment-receipt, #payment-receipt * {
+            visibility: visible;
+          }
+
+          #payment-receipt {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+            box-sizing: border-box;
+          }
+        }
+      `}</style>
+
+      <Link className="text-btn" to="/my-bookings">
+        ← Back to my bookings
+      </Link>
+
+      {error ? (
+        <p className="error">{error}</p>
+      ) : !item ? (
+        <p className="muted">Loading receipt…</p>
+      ) : payment?.status !== "Paid" || !payment.receiptNumber ? (
+        <p>No paid receipt is available for this booking.</p>
+      ) : (
+        <>
+          <section className="panel review" id="payment-receipt">
+            <span className="eyebrow">✦ GOLDENFLIGHTS</span>
+            <h1>Payment receipt</h1>
+
+            <p>Receipt: <b>{payment.receiptNumber}</b></p>
+            <p>Booking reference: {item.id}</p>
+            <p>
+              Payment date: {payment.paidAt
+                ? new Date(payment.paidAt).toLocaleString()
+                : "Not available"}
+            </p>
+            <p>Payment status: {payment.status}</p>
+
+            <hr />
+
+            <h3>Current booking details</h3>
+
+            <p>
+              {item.passenger.firstName} {item.passenger.lastName}
+            </p>
+            <p>{item.flight.airline} · {item.flight.flightNumber}</p>
+            <p>{item.flight.from} → {item.flight.to}</p>
+            <p>
+              Departure: {
+                new Date(item.flight.departureDatetime).toLocaleString()
+              }
+            </p>
+            <p>
+              Seat: {item.seats.join(", ") || "Not assigned"}
+              {" · "}{item.status}
+            </p>
+
+            <hr />
+
+            <h3>Current price breakdown</h3>
+
+            {item.charges.map(charge => (
+              <div className="charge-row" key={charge.chargeId}>
+                <span>{charge.description}</span>
+                <b>{money(charge.amount)}</b>
+              </div>
+            ))}
+
+            <div className="charge-row">
+              <span>Current booking total</span>
+              <b>{money(item.total)}</b>
+            </div>
+
+            <p className="note">
+              Booking details and charges may have changed
+              since the original payment.
+            </p>
+
+            <div className="total">
+              <span>Recorded payment amount</span>
+              <b>{money(payment.amount)}</b>
+            </div>
+
+            <p>
+              {payment.cardholderName} · {payment.cardBrand || "Card"}
+              {" ending "}{payment.cardLastFour || "••••"}
+            </p>
+
+            {item.balanceDue != null && item.balanceDue !== 0 && (
+              <p>
+                {item.balanceDue > 0
+                  ? "Outstanding balance"
+                  : "Overpayment"}: {money(Math.abs(item.balanceDue))}
+              </p>
+            )}
+
+            {item.refundAmount != null && (
+              <p>
+                Recorded cancellation refund: {money(item.refundAmount)}
+              </p>
+            )}
+
+            <p className="payment-warning">
+              DEMO PAYMENT ONLY · No money was charged.
+            </p>
+          </section>
+
+          <button
+            className="btn full"
+            onClick={() => window.print()}
+          >
+            Print / Save Receipt as PDF
+          </button>
+        </>
+      )}
+    </main>
+  );
+}
+
 function Confirmed() {
   const loc = useLocation(); const created = loc.state?.booking;
   return <main className="auth-page"><section className="auth-card center"><div className="success">✓</div><span className="eyebrow">YOU'RE ALL SET</span><h1>Booking confirmed!</h1><p className="muted">Your booking and simulated payment record have been saved to the GoldenFlights database.</p>{created && <><h2 className="confirmed-total">${Number(created.total).toFixed(2)} CAD</h2><p className="confirmation-reference">Booking reference: <b>{created.id}</b></p>{created.payment?.receiptNumber && <p className="confirmation-reference">Demo receipt: <b>{created.payment.receiptNumber}</b></p>}</>}<p className="payment-warning">DEMO PAYMENT ONLY · No money was charged.</p><Link className="btn full" to="/my-bookings">View my bookings</Link><Link className="text-btn" to="/search">Book another flight</Link></section></main>;
@@ -477,7 +636,7 @@ function MyBookings() {
 }
 
 function BookingCard({ booking: item, onEdit, onChangeSeat, onCancel, staff = false }) {
-  return <article className="panel booking"><div className="booking-top"><small>BOOKING {item.id}</small><span className={`status ${item.status.toLowerCase()}`}>{item.status}{item.checkInStatus === "Checked in" ? " · Checked in" : ""}</span></div><div className="booking-route"><div><b>{item.flight.from}</b><small>{item.flight.departure}</small></div><span>✈</span><div><b>{item.flight.to}</b><small>{item.flight.arrival}</small></div></div><div className="booking-meta"><span>{item.search.date}</span><span>{item.flight.airline}</span><span>Flight: {item.flight.flightNumber}</span><span>Seat: {item.seats.length ? item.seats.join(", ") : "Not assigned"}</span><b>${Number(item.total).toFixed(2)} CAD</b></div>{staff && <div className="staff-passenger"><b>{item.passenger?.firstName} {item.passenger?.lastName}</b><span>{item.passenger?.email}</span></div>}{item.payment && <div className="payment-record"><b>Simulated payment · {item.payment.status}</b><span>{item.payment.cardholderName ? `${item.payment.cardholderName} · ` : ""}{item.payment.cardBrand || "Card"} ending {item.payment.cardLastFour || "••••"} · {item.payment.paymentMode || "MOCK"}</span>{item.payment.receiptNumber && <small>Receipt {item.payment.receiptNumber}</small>}</div>}{item.status === "Cancelled" && item.refundAmount !== null && <div className="payment-record"><b>Cancellation refund</b><span>${Number(item.refundAmount).toFixed(2)} CAD (simulated; no money moves in this demo)</span></div>}{item.accessibilityNotes && <div className="accessibility-note"><b>♿ Accessibility notes</b><p>{item.accessibilityNotes}</p></div>}{!staff && <div className="booking-actions"><Link className="btn small outline" to={`/cancellation-policy/${item.bookingId}`}>View Cancellation Policy</Link></div>}{!staff && item.status !== "Cancelled" && <div className="booking-actions"><button className="btn small outline" onClick={onChangeSeat}>Change seat</button><button className="btn small outline" onClick={onEdit}>Update accessibility notes</button><button className="btn danger small" onClick={onCancel}>Cancel booking</button></div>}</article>;
+  return <article className="panel booking"><div className="booking-top"><small>BOOKING {item.id}</small><span className={`status ${item.status.toLowerCase()}`}>{item.status}{item.checkInStatus === "Checked in" ? " · Checked in" : ""}</span></div><div className="booking-route"><div><b>{item.flight.from}</b><small>{item.flight.departure}</small></div><span>✈</span><div><b>{item.flight.to}</b><small>{item.flight.arrival}</small></div></div><div className="booking-meta"><span>{item.search.date}</span><span>{item.flight.airline}</span><span>Flight: {item.flight.flightNumber}</span><span>Seat: {item.seats.length ? item.seats.join(", ") : "Not assigned"}</span><b>${Number(item.total).toFixed(2)} CAD</b></div>{staff && <div className="staff-passenger"><b>{item.passenger?.firstName} {item.passenger?.lastName}</b><span>{item.passenger?.email}</span></div>}{item.payment && <div className="payment-record"><b>Simulated payment · {item.payment.status}</b><span>{item.payment.cardholderName ? `${item.payment.cardholderName} · ` : ""}{item.payment.cardBrand || "Card"} ending {item.payment.cardLastFour || "••••"} · {item.payment.paymentMode || "MOCK"}</span>{item.payment.receiptNumber && <small>Receipt {item.payment.receiptNumber}</small>}</div>}{item.status === "Cancelled" && item.refundAmount !== null && <div className="payment-record"><b>Cancellation refund</b><span>${Number(item.refundAmount).toFixed(2)} CAD (simulated; no money moves in this demo)</span></div>}{item.accessibilityNotes && <div className="accessibility-note"><b>♿ Accessibility notes</b><p>{item.accessibilityNotes}</p></div>}{!staff && (<div className="booking-actions"><Link className="btn small outline" to={`/cancellation-policy/${item.bookingId}`}>View Cancellation Policy</Link>{item.payment?.status === "Paid" && item.payment.receiptNumber && (<Link className="btn small outline" to={`/receipt/${item.bookingId}`}>View Receipt</Link>)}</div>)}{!staff && item.status !== "Cancelled" && <div className="booking-actions"><button className="btn small outline" onClick={onChangeSeat}>Change seat</button><button className="btn small outline" onClick={onEdit}>Update accessibility notes</button><button className="btn danger small" onClick={onCancel}>Cancel booking</button></div>}</article>;
 }
 
 function EditBookingModal({ booking: item, onClose, onSave }) {
@@ -495,7 +654,7 @@ function AutoDeleteSetting() {
     catch (error) { setMessage(error.message); }
     finally { setSaving(false); }
   }
-  return <section className="panel setting-row"><div><b>Automatic cleanup of old bookings</b><p className="muted">When this is on, bookings are deleted automatically 12 months after the flight date (past or cancelled bookings). Turn it off to keep your booking history.</p>{message && <small className="muted">{message}</small>}</div><label className="switch"><input type="checkbox" checked={enabled} disabled={saving} onChange={(event) => change(event.target.checked)} /><span>{enabled ? "On" : "Off"}</span></label></section>;
+  return <section className="panel setting-row"><div><b>Automatic deletion of old bookings</b><p className="muted">When this is on, bookings are deleted automatically 12 months after the flight date (past or cancelled bookings). Turn it off to keep your booking history.</p>{message && <small className="muted">{message}</small>}</div><label className="switch"><input type="checkbox" checked={enabled} disabled={saving} onChange={(event) => change(event.target.checked)} /><span>{enabled ? "On" : "Off"}</span></label></section>;
 }
 
 function ChangeSeatModal({ booking: item, onClose, onSave }) {
